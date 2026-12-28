@@ -5,7 +5,7 @@ the current text of **8 CFR 214.2(f)** (eCFR API) and the **STEM OPT final rule,
 
 > General information from public regulations, not legal advice. Confirm anything important with your school's DSO or an immigration attorney.
 
-**Status: milestones 1 to 3 are built.** The app is in `rag-service/`, tracing in `observability/` and the deploy scripts in `deploy/aws/`; `frontend/`, `gateway/` and `ingestion/` are empty placeholders. Milestone 2 (gateway, MCP server, agent) has only a partial evaluation (below). Milestone 3: CI runs on every push, and the service has been live on AWS since 2026-11-02; the teardown script and the real cost are not yet verified, and it has never been load-tested.
+**Status: milestones 1 to 3 are built.** The app is in `rag-service/`, the chat page source in `frontend/`, tracing in `observability/` and the deploy scripts in `deploy/aws/`; `gateway/` and `ingestion/` are empty placeholders. Milestone 2 (gateway, MCP server, agent) has only a partial evaluation (below). Milestone 3: CI runs on every push, and the service has been live on AWS since 2026-11-02; the teardown script and the real cost are not yet verified, and it has never been load-tested.
 
 ## Feature status
 
@@ -14,6 +14,8 @@ the current text of **8 CFR 214.2(f)** (eCFR API) and the **STEM OPT final rule,
 | Ingestion from eCFR and Federal Register APIs | built and tested |
 | Retrieval (dense, keyword, hybrid, rerank) | built and tested; retrieval metrics below |
 | Abbreviation expansion (OPT, DSO, SEVIS...) in retrieval | built and tested; helps the dev set, mixed on 11 held-out questions, see below |
+| Casual wording ("travel", "going home", "20hrs", "part time") mapped to the regulation's words in retrieval | built and tested (2026-12-28); fixed the 7 user-found questions and one dev question, held-out hit@6 unchanged; how often other casual questions work is not measured |
+| Answers name the stage (during school, after completion, STEM extension) when the source limits the rule | built and tested; abstentions counted on 43 questions, faithfulness not judged since the change (see "After the stage rules") |
 | Sources labelled REGULATION or COMMENTARY in the prompt | built and tested; only partly re-evaluated after the change (see "After the fixes") |
 | `POST /ask` with cited answers | built and tested |
 | Gateway: API-key auth, per-key rate limit, SSE streaming, cost per request, access log | built and tested (unit tests); live-checked once each on 2026-11-01: SSE through Gemini, 401, 429 with `Retry-After`; the Anthropic streaming path has never been run against the real API |
@@ -22,10 +24,10 @@ the current text of **8 CFR 214.2(f)** (eCFR API) and the **STEM OPT final rule,
 | Judge sensitivity probe (`eval/judge_probe.py`) | built and tested; one live run on 11 cases, results below |
 | Langfuse tracing (self-hosted) | built and tested for retrieval and rerank spans; generation token and cost recording verified only against a fake model reply, not a live traced run |
 | MCP server (`search_regulations`, `get_section`, `ask`) | built and tested; run end to end over stdio with the official MCP client (transcript below); `search_regulations` and `ask` also used from Claude Code 2.1.316 (session notes in `rag-service/examples/`); not tried in Claude Desktop, `get_section` not exercised there |
-| LangGraph agent with step limit and refusal path | built and tested; one live run on 10 multi-part questions and 8 refusal probes (below); faithfulness of its answers not yet judged |
-| Public chat page (`/`), its own limited endpoint (`/demo/ask`) and own-site analytics (`/stats`) | built and tested (26 tests); used live on localhost on 2026-11-01 (3 real questions through Gemini, the Stats endpoint against the real database, error paths with mocked responses in the browser, a phone-width dark-mode view); served by the AWS deployment since 2026-11-02, never load-tested |
+| LangGraph agent with step limit and refusal path | built and tested; one live run on 10 multi-part questions and 8 refusal probes (below); faithfulness judged for 11 of 20 answers on 2026-12-28 (6 single-shot, 5 agent), the rest stopped by the daily quota |
+| Public chat page (`/`), its own limited endpoint (`/demo/ask`) and own-site analytics (`/stats`) | React page since 2026-12-28 (`frontend/`), built and tested (26 service tests, 7 page tests, browser checks below); **the React version is not deployed yet**. The plain-HTML version was used live on localhost on 2026-11-01 (3 real questions through Gemini, the Stats endpoint against the real database, error paths with mocked responses in the browser, a phone-width dark-mode view); that version has been served by the AWS deployment since 2026-11-02, never load-tested |
 | Dockerfile and `docker compose` for the service + database | built and tested locally: image builds, a fresh volume restores the 550-chunk snapshot and serves the page, `/ask` and a real Gemini answer (2026-11-01, Docker 29.6, linux/arm64 only) |
-| GitHub Actions CI (unit tests, retrieval-eval gate, Docker build and health check) | built and tested: all three jobs passed on GitHub Actions on 2026-11-02 (run 41388757819, 1m46s). The first run failed in the Docker job (the container user had no home directory, so the model download was denied); fixed in commit 04b6c14 |
+| GitHub Actions CI (unit tests, retrieval-eval gate, Docker build and health check, page build) | built and tested: the first three jobs passed on GitHub Actions on 2026-11-02 (run 41388757819, 1m46s); the page job was added on 2026-12-28. The first run failed in the Docker job (the container user had no home directory, so the model download was denied); fixed in commit 04b6c14 |
 | AWS deployment | deployed on 2026-11-02 with the AWS CLI scripts in `deploy/aws/` (one EC2 server running compose, behind CloudFront); health, page, streamed answer and firewall checked on the live URL; teardown script not yet run for real, cost not yet measured |
 
 ## What works today
@@ -38,16 +40,32 @@ the current text of **8 CFR 214.2(f)** (eCFR API) and the **STEM OPT final rule,
 
 ### Retrieval results (`BAAI/bge-base-en-v1.5`)
 
-Dev set: 28 questions, the set the chunk size and source weights were tuned on. Held-out set: 11 questions (`eval/questions_heldout.jsonl`) written afterwards and not used for any tuning. Commands: `python -m eval.run_eval` and `python -m eval.run_eval --heldout`, run 2026-11-01.
+Dev set: 28 questions, the set the chunk size and source weights were tuned on. Held-out set: 11 questions (`eval/questions_heldout.jsonl`) written afterwards and not used for any tuning. Commands: `python -m eval.run_eval` and `python -m eval.run_eval --heldout`, run 2026-12-28 with the casual-wording step.
 
 | mode (dev set) | any-source hit@1 | hit@6 | primary-source hit@1 | hit@6 |
 |---|---|---|---|---|
-| dense | 0.43 | 0.89 | 0.43 | 0.86 |
+| dense | 0.43 | 0.93 | 0.43 | 0.89 |
 | keyword | 0.04 | 0.50 | 0.04 | 0.43 |
-| hybrid | 0.39 | 0.86 | 0.39 | 0.82 |
-| **rerank (default)** | **0.82** | **0.96** | **0.79** | **0.93** |
+| hybrid | 0.39 | 0.89 | 0.39 | 0.86 |
+| **rerank (default)** | **0.82** | **1.00** | **0.79** | **0.96** |
 
 *any-source*: a passage from the regulation or the commentary counts. *primary-source*: questions the regulation answers must be answered by an eCFR chunk.
+
+### Casual wording and the user-found questions
+
+A live check on 2026-12-08 found that "Can I travel outside the US while on OPT?" was refused although 8 CFR 214.2(f)(13)(ii) answers it. That chunk says "temporary absence" and "post-completion practical training" and never "travel" or "OPT", so it ranked 244th of 550 and the cross-encoder scored it 0.0. `app/retrieve.py` now rewrites a question that uses one of a short list of casual phrases into the regulation's words, searches both versions, scores each candidate against both and keeps the better score. Questions with none of those phrases go through unchanged.
+
+| rerank (default), run 2026-12-28 | before: any hit@1 | any hit@6 | primary hit@6 | after: any hit@1 | any hit@6 | primary hit@6 |
+|---|---|---|---|---|---|---|
+| user-found, 7 questions (`--user-found`) | 1 of 7 | 3 of 7 | 3 of 7 | 6 of 7 | 7 of 7 | 7 of 7 |
+| dev set, 28 questions | 23 of 28 | 27 of 28 | 26 of 28 | 23 of 28 | 28 of 28 | 27 of 28 |
+| held-out, 11 questions (`--heldout`) | 7 of 11 | 10 of 11 | 10 of 11 | 8 of 11 | 10 of 11 | 10 of 11 |
+
+The 7 user-found questions were added after they failed, or are rewordings written by the assistant (`origin` in `eval/questions_user_found.jsonl` says which), and the phrase list was written to fix them. 7 of 7 shows the fix works on them; it does not say how often casual questions work. The variant was chosen on the dev and user-found sets. Held-out was run once on the committed choice (and once more after the batching change under "Where the time goes", with identical numbers). The part-time rule was limited to work, not study, on domain grounds, but its author had already read the held-out question about part-time study, so that set is not perfectly blind.
+
+What the variants showed on dev and user-found: rewriting every "OPT" to "post-completion practical training" lost a dev question, so it happens only next to another casual phrase. Appending the regulation's words instead of replacing got 3 of 7 user-found questions. So did using the rewrite only to find candidates, or only to rerank them. The non-default dense and hybrid modes got worse on the user-found set (dense hit@6 3 of 7 to 2 of 7, hybrid 3 of 7 to 1 of 7), because without the reranker the two versions of the question dilute each other.
+
+### Earlier: the abbreviation fix
 
 | rerank (default) | questions | any hit@1 | any hit@6 | primary hit@1 | primary hit@6 |
 |---|---|---|---|---|---|
@@ -98,6 +116,19 @@ Generator `gemini-3.5-flash-lite`, judge `gemini-3.6-flash` (a larger model, but
 
 The quality gate (`faithfulness >= 0.90`, `citation precision >= 0.85`, `abstain rate on unanswerable >= 0.80`, `false abstain rate <= 0.15`) **passes**. The thresholds were set before the run, but they were not calibrated against any other system, so read the pass as "no obvious failure on these 36 questions" and not as a quality guarantee.
 
+### After the stage rules (2026-12-28, no judge)
+
+"Can I work part time on OPT?" was answered with "while school is in session, up to 20 hours" without saying that this is the during-school rule. The prompt now says to name the stage when the source limits a rule to one, and not to add a limit the source does not state.
+
+| check | command | result |
+|---|---|---|
+| all 36 questions, no judge | `LLM_MODEL=gemini-3.5-flash-lite python -m eval.answer_eval run --no-judge --out eval/results/stage-prompt__generate-only.jsonl` | abstained on unanswerable 8 of 8; false abstentions 0 of 28 (was 1 of 28); 53 of 57 claims carry a citation |
+| the 7 user-found questions, no judge | `... run --user-found --no-judge --out eval/results/stage-prompt__user-found.jsonl` | 7 of 7 answered, 12 of 12 claims cited; the part-time answer now names both the during-school limit and the STEM extension minimum |
+
+The judge quota for the day was already used, so faithfulness of these answers is **not measured**. The AI assistant that made the change read all 43 answers and saw no rule given the wrong stage, but q025 (cap-gap) again offers the commentary's old October 1 date as an alternative to April 1. That is one reader, not a score.
+
+An earlier wording asked for the stage of every rule. The full run showed the model then claiming that the transfer rule (q008) covers pre-completion OPT only, which is false, so it was dropped. Small wording changes still flip answers: with the part-time line below the "do not answer" rule, that question was answered in 3 of 6 tries, and above it in 6 of 6. q026 was answered in the recorded run and in 1 of 3 separate tries with the same prompt.
+
 ### After the fixes (partial re-evaluation, 2026-11-01)
 
 The 36-row table above is the configuration *before* the fixes. Re-judging all 36 would take two days of the free tier's 20-requests-per-day judge limit, so only part was re-done:
@@ -133,9 +164,12 @@ This is a floor on what the judge can do, not a rate: 11 cases, written by hand,
 ## Known failures
 
 - **q008 (transfer ends OPT?): fixed by abbreviation expansion, with a caveat.** The chunk saying authorization "is automatically terminated when the student transfers" spells out "optional practical training" and never says "OPT", and it ranked 146th of 550 for the question. Spelling out OPT when searching puts it in the top 6 and the model now answers. The same change made other retrieval modes and one held-out question worse (see the retrieval results).
-- **q020 (travel on post-completion OPT?): still a generation failure.** Passage 2 contains the answer and the model still says the sources do not answer, in every run so far (five). This is the small generator being too cautious, and a prompt change to push it harder risks the 8 of 8 abstention result, so it is left alone.
+- **q020 (travel on post-completion OPT?): fixed on 2026-12-28.** This was listed as the generator being too cautious. The larger cause was retrieval: the regulation paragraph that answers it was not in the top 6 (it was the dev set's one miss). With the casual-wording step it is, and the model answered in both full runs since.
+- **q026 (why a longer unemployment limit on STEM OPT?): unstable.** It flips between an answer and an abstention from run to run with the same prompt.
+- **Regular post-completion OPT and 20 hours a week: not in the sources.** The only "at least 20 hours" sentence indexed is for the STEM extension, (f)(10)(ii)(C)(8). For "is 20 hours enough to stop the unemployment clock" the model can only give that STEM rule or abstain. The rule for regular OPT is in SEVP guidance, which has to be saved by hand into `data/manual/`.
+- **Casual wording outside the phrase list.** The list covers travel, going home, leaving the country, hours, part-time work and being without a job. Other slang gets no help.
 - **Uncited claims (q014, q023, q027).** Three claims carry no `[n]`, and the judge correctly reported them as supported but not by a citation. One of them is the lead-in sentence of a list.
-- **Old commentary against current regulation (q025): mitigated, not solved.** Before the fix the answer said the cap-gap extension lasts "until April 1 ... or until the beginning of the new fiscal year (October 1)": the current regulation says April 1, the 2016 preamble describes the older October 1 rule, and the judge accepted the mix. The prompt now labels each source REGULATION (current law) or COMMENTARY and tells the model to follow the regulation on conflicts. Since then the answer attributes April 1 to the regulation and, in three of four runs, also mentions October 1 as the commentary's description; one run states only April 1. The corpus still contains both and nothing in the data marks the commentary as superseded.
+- **Old commentary against current regulation (q025): mitigated, not solved.** Before the fix the answer said the cap-gap extension lasts "until April 1 ... or until the beginning of the new fiscal year (October 1)": the current regulation says April 1, the 2016 preamble describes the older October 1 rule, and the judge accepted the mix. The prompt now labels each source REGULATION (current law) or COMMENTARY and tells the model to follow the regulation on conflicts. Since then the answer attributes April 1 to the regulation and, in three of four runs, also mentions October 1 as the commentary's description; one run states only April 1. In the 2026-12-28 run it gave April 1 first and then October 1 as an alternative, without saying that it comes from the commentary. The corpus still contains both and nothing in the data marks the commentary as superseded.
 - **Prompt wording is fragile.** A first version of the source labels ("may describe earlier or proposed text") made the model abstain on q026, a "why" question that only the commentary answers. Softening the wording fixed it. With a small free-tier model, treat any prompt change as needing a re-run.
 - **The generator writes very short answers** (mean about 54 output tokens). Short answers contain fewer claims, which makes a faithfulness score of 1.00 easier to reach. It is not evidence that a more verbose model would score the same.
 - **Judge and generator are both Google models**, so shared blind spots and self-preference are possible, and the judge never marked any of the 45 claims unsupported.
@@ -166,9 +200,9 @@ Limits, stated plainly: the rate limiter is in memory (one process; counts reset
 
 ## Public chat page and analytics
 
-`app/static/` (plain HTML, CSS and JS, no framework, no build step) is served at `/` when `DEMO_ENABLED=1`; it is off by default. It is a small one-page site: a full-height chat under a sticky header (logo, navigation, an Options menu for light/dark/system theme, larger text, opening the source list by default, and clearing the conversation), then How it works, What it covers, an FAQ, links to the official sources, and About. The FAQ's accuracy figures are copied from the results above (37 of 39 test questions with the answer passage in the top six, 8 of 8 abstentions, 1 false abstention in 28), not measured separately. It streams from `POST /demo/ask`, which needs no API key, so it has its own guards in `app/demo.py`: a per-visitor rate limit (default 4 a minute), one daily cap for everybody (default 150 answers per UTC day, then a message saying it resets at midnight UTC) and a cap on answers generated at once (default 2; further visitors are told to retry). All three live in memory, so they reset on restart and apply per process.
+The page is a React app: the source is in `frontend/` and Vite builds it into `rag-service/app/static/`, which is served at `/` when `DEMO_ENABLED=1`; it is off by default. It is a small one-page site: a full-height chat under a sticky header (logo, navigation, an Options menu for light/dark/system theme, larger text, opening the source list by default, and clearing the conversation), then How it works, What it covers, an FAQ, links to the official sources, and About. The FAQ's accuracy figures are copied from the results above (38 of 39 test questions with the answer passage in the top six, 8 of 8 abstentions, 0 false abstentions in 28 in the latest run), not measured separately. It streams from `POST /demo/ask`, which needs no API key, so it has its own guards in `app/demo.py`: a per-visitor rate limit (default 4 a minute), one daily cap for everybody (default 150 answers per UTC day, then a message saying it resets at midnight UTC) and a cap on answers generated at once (default 2; further visitors are told to retry). All three live in memory, so they reset on restart and apply per process.
 
-What the page does when things go wrong, each checked by a unit test or by mocked responses in the browser: over the rate limit or daily cap or busy (plain messages, "Try again" button), Gemini quota exhausted or failing (a generic message, never the provider's own text, with the retrieved passages still shown), retrieval failing, the connection dropping mid-answer (partial text kept, message shown), the server unreachable, a request that takes over 120 s, the Stop button, and an answer that abstains (shown with a note). Answer text is built from DOM text nodes (no `innerHTML`), source links are only followed if they are `https://`, and the page is served with a strict Content-Security-Policy.
+What the page does when things go wrong, each checked by a unit test or by mocked responses in the browser: over the rate limit or daily cap or busy (plain messages, "Try again" button), Gemini quota exhausted or failing (a generic message, never the provider's own text, with the retrieved passages still shown), retrieval failing, the connection dropping mid-answer (partial text kept, message shown), the server unreachable, a request that takes over 120 s, the Stop button, and an answer that abstains (shown with a note). Answer text is rendered by React as text (a test checks the source never uses `dangerouslySetInnerHTML`), source links are only followed if they are `https://`, and the page is served with a strict Content-Security-Policy.
 
 ```bash
 cd rag-service
@@ -176,9 +210,51 @@ DEMO_ENABLED=1 STATS_KEY=<a secret> .venv/bin/python -m uvicorn app.main:app --p
 curl -H "X-Stats-Key: <the same secret>" "http://localhost:8000/stats?days=30"
 ```
 
+To change the page (needs Node 22; the service itself does not):
+
+```bash
+cd frontend
+npm ci
+npm run dev      # http://localhost:5173/static/, sends /demo/ask to a service on port 8000
+npm test
+npm run build    # rewrites ../rag-service/app/static; commit the result
+```
+
+The built files are committed so that the Docker image and the AWS server need no Node; CI rebuilds them and fails if they differ from the source. The move from plain JavaScript on 2026-12-28 kept the design: full-page screenshots of the old and new pages in Chromium had 0 differing pixels in four layouts (desktop light and dark, short window, phone width dark). A scripted browser run against a mocked server passed 25 checks (errors, stop, retry, clear, copy, options, phone menu). Two behaviours changed: `[1]` in a later answer now opens that answer's own source list (it used to jump to the first answer's), and "Try again" replaces the failed question instead of repeating it. The script is about 237 kB (75 kB gzipped) where the old one was 13 kB, and without JavaScript the page shows only a short note.
+
 **Analytics**, for the owner only. The `events` table (created on first use in the same Postgres) counts page views, distinct visitors, questions, answered, abstained, errors, visitors turned away by a limit, average latency and tokens, per UTC day. It stores no cookies, no question or answer text (only the question's length), no IP address and no third-party script. A visitor is a salted hash of IP, browser string and the UTC day, so the same person looks like a new visitor each day and cannot be looked up. Requests with no browser string or an obvious bot or monitor string are counted separately as bot views. `/stats` is refused unless `STATS_KEY` is set. A failed analytics write is logged and ignored; it never breaks a page or an answer (unit tested).
 
 Limits: this is one process with in-memory guards, so running two copies doubles every cap. Behind a proxy set `TRUST_PROXY_HEADERS=1` so the visitor address is the proxy's last `X-Forwarded-For` entry; without it every visitor behind the proxy would share one address. Free-tier Gemini prompts may be used by Google, which the page says. The page has not been tried in a real mobile browser or screen reader (only an emulated phone width and keyboard checks of the markup).
+
+## Where the time goes
+
+Live answers took about 7 to 40 seconds in the check on 2026-12-08. Measured on 2026-12-28 with `LLM_MODEL=gemini-3.5-flash-lite python -m eval.latency --model 8` in a 4-core x86 cloud container, **not on the AWS server**, which has 2 smaller ARM cores and will be slower:
+
+| stage | median | p95 |
+|---|---|---|
+| question embedding | 77 ms | 96 ms |
+| database, vector search | 7 ms | 7 ms |
+| database, keyword search | 15 ms | 27 ms |
+| rerank, 20 passages | 856 ms | 1,001 ms |
+| all retrieval | 952 ms | 1,122 ms |
+| all retrieval, casual question (searched and reranked twice) | 2,072 ms | 2,199 ms |
+| model, first text (8 answers) | 1,385 ms | 4,327 ms |
+| model, whole answer including retries (8 answers) | 3,324 ms | 4,979 ms |
+| first search after a start, loading both models | 2.2 s | |
+
+One change was made because it costs nothing in quality: the reranker now scores passages of similar length together. Median rerank time went from 1,449 to 922 ms (3,347 to 1,956 ms for casual questions) with identical scores, and all three retrieval sets gave the same numbers after it.
+
+On top of the table, the app waits so that Gemini calls are at least 6.5 s apart (`GEMINI_MIN_INTERVAL_S`), and that wait is shared by all visitors: a question sent right after another one waits up to 6.5 s before the model starts, and longer in a queue. A rate-limit or overload reply adds a retry pause of at least 10 s unless Gemini names a shorter one. These two pauses, not the database, are the likely cause of the slowest live answers, but I have not measured that on the server.
+
+Options, none applied:
+
+| option | expected gain | cost |
+|---|---|---|
+| load both models when the service starts | 2 to 3 s on the first question after a restart | slower start |
+| lower `GEMINI_MIN_INTERVAL_S` to match the key's real per-minute limit | up to a few seconds for back-to-back questions | more 429 replies if set too low; check the limit in AI Studio first |
+| cache answers to the example questions | those answers become instant | must be cleared when the corpus, prompt or model changes |
+| a server with faster cores | shorter rerank | higher AWS bill |
+| rerank fewer passages | close to proportional | tried 12 with the casual-wording step: user-found hit@6 fell from 7 to 3 of 7, so not recommended |
 
 ## MCP server
 
@@ -240,9 +316,13 @@ Single-shot is the normal pipeline (top 6 passages for the whole question, one m
 | model calls per question (mean) | 1 | 2.3 |
 | input / output tokens per question (mean) | 2,025 / 73 | 2,553 / 220 |
 | median wall-clock time per question | 21.8 s | 52.1 s |
-| faithfulness of the answers | **not measured** | **not measured** |
+| answers judged for faithfulness (2026-12-28) | 6 of 10 (a01 to a06) | 5 of 10 (a01 to a05) |
+| claims supported by a retrieved passage, per the judge | 10 of 10 | 10 of 10 |
+| claims supported by the passage they cite | 8 of 10 (the other 2 cite nothing) | 10 of 10 |
 
-How to read it. The agent retrieved the needed text for 4 more parts than single-shot (3 more than single-shot with 10 passages), and the 10-passage control shows most of that comes from splitting the question, not from seeing more text. It costs about 2.3 times the model calls, three times the output tokens and, here, 2.4 times the time (the free tier forces a 6.5 s pause between calls, so absolute times are not comparable to a paid API). The gain is small and the sample is smaller: 10 questions, 21 parts, no confidence interval, questions I wrote while looking at the corpus. "Stated" is a substring check, so a wrong answer that contains the right number would pass; the judge step (`python -m eval.agent_eval judge <run>`) that would measure faithfulness for both systems needs about 20 judge calls and was not run because the free tier's daily limit was nearly used up. Until it is, nothing here says the agent's answers are as faithful as single-shot's.
+How to read it. The agent retrieved the needed text for 4 more parts than single-shot (3 more than single-shot with 10 passages), and the 10-passage control shows most of that comes from splitting the question, not from seeing more text. It costs about 2.3 times the model calls, three times the output tokens and, here, 2.4 times the time (the free tier forces a 6.5 s pause between calls, so absolute times are not comparable to a paid API). The gain is small and the sample is smaller: 10 questions, 21 parts, no confidence interval, questions I wrote while looking at the corpus. "Stated" is a substring check, so a wrong answer that contains the right number would pass; that is what the judge step is for.
+
+The judge ran on 2026-12-28 with `JUDGE_MODEL=gemini-3.6-flash python -m eval.agent_eval judge eval/results/agent-vs-single__gemini-3.5-flash-lite.jsonl` and stopped at the free tier's 20 requests per day. Still unjudged: the agent's a06, and both systems' a07, a08, a09 and a10. Running the same command again continues from there. On 10 claims each there is no difference to see between the two systems. Supported also does not mean right: single-shot's a06 answer was judged supported although it gives the old October 1 date (below), because the commentary passage it cites says so.
 
 Where both still fail:
 
@@ -269,9 +349,9 @@ Settings are read from the repo-root `.env` (model, keys, `API_KEYS`); the datab
 
 **Corpus snapshot.** `rag-service/snapshot/chunks.jsonl.gz` (about 2 MB, 550 chunks with their embeddings as exact float32) is committed so that a new machine or CI job gets the same corpus without calling eCFR or the Federal Register or running the embedding model. The container loads it on first start when the table is empty (`python -m app.snapshot restore --if-empty`), and it refuses a snapshot made with a different embedding model or size. Regenerate it after a fresh ingest with `python -m app.snapshot dump snapshot/chunks.jsonl.gz`. The text comes from public government documents.
 
-**CI** (`.github/workflows/ci.yml`) has three jobs: the unit tests; a retrieval gate that loads the snapshot into a pgvector service container and fails the build if the default mode's any-source hit@6 drops below **0.90 on the 28-question dev set or below 0.80 on the 11-question held-out set**; and a job that builds the image, starts the stack and checks `/health` reports 550 chunks. The thresholds follow the current numbers (dev 27 of 28 = 0.964, held-out 10 of 11 = 0.909): the gate tolerates one extra miss on the dev set and one on the held-out set (26 of 28 passes, 25 fails; 9 of 11 passes, 8 fails). The gate checks the default mode only. Non-default modes (dense, hybrid) use an approximate index and moved by a few points between the original database and a freshly restored one (dense hit@6 0.89 vs 0.86, hybrid 0.86 vs 0.82), so they are not gated. Retrieval only is gated: answer quality needs a model key and a judge quota, so it stays a manual run.
+**CI** (`.github/workflows/ci.yml`) has four jobs: the unit tests; the page's tests and a check that the committed build matches `frontend/`; a retrieval gate that loads the snapshot into a pgvector service container and fails the build if the default mode's any-source hit@6 drops below **0.90 on the 28-question dev set or below 0.80 on the 11-question held-out set**; and a job that builds the image, starts the stack and checks `/health` reports 550 chunks. The thresholds were set when the dev set scored 27 of 28 (it is 28 of 28 since 2026-12-28; held-out is 10 of 11 = 0.909): the gate tolerates two misses on the dev set and one extra miss on the held-out set (26 of 28 passes, 25 fails; 9 of 11 passes, 8 fails). The gate checks the default mode only. Non-default modes (dense, hybrid) use an approximate index and moved by a few points between the original database and a freshly restored one (dense hit@6 0.89 vs 0.86, hybrid 0.86 vs 0.82), so they are not gated. Retrieval only is gated: answer quality needs a model key and a judge quota, so it stays a manual run.
 
-What was checked and what was not: the dev set gave 0.964 (the same single miss) in every run except one: on the Mac, in fresh restores on the Mac, and four times in the container; the held-out gate gave 0.909 on the Mac and in the container. One earlier container run, straight after the first restore, gave 0.929 on the dev set; I could not reproduce it, including right after a fresh restore, and I do not know the cause. On GitHub Actions (x86 runner) the first run on 2026-11-02 failed in the Docker job only: the container user had no home directory, so the model download got "Permission denied" (the Mac build had only warned). After the fix in 04b6c14 all three jobs passed (run 41388757819); the tests and retrieval-eval jobs had passed in the first run too.
+What was checked and what was not, before the casual-wording step: the dev set gave 0.964 (the same single miss) in every run except one: on the Mac, in fresh restores on the Mac, and four times in the container; the held-out gate gave 0.909 on the Mac and in the container. One earlier container run, straight after the first restore, gave 0.929 on the dev set; I could not reproduce it, including right after a fresh restore, and I do not know the cause. On GitHub Actions (x86 runner) the first run on 2026-11-02 failed in the Docker job only: the container user had no home directory, so the model download got "Permission denied" (the Mac build had only warned). After the fix in 04b6c14 all three jobs passed (run 41388757819); the tests and retrieval-eval jobs had passed in the first run too.
 
 ## Run it
 
@@ -280,7 +360,8 @@ docker compose up -d db                 # PostgreSQL 16 + pgvector on :5433
 cd rag-service
 python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m app.ingest          # first run downloads the embedding model; ~10 min on CPU
-.venv/bin/python -m eval.run_eval       # retrieval metrics (--validate checks the eval phrases exist)
+.venv/bin/python -m eval.run_eval       # retrieval metrics (--validate checks the eval phrases exist; --heldout, --user-found)
+.venv/bin/python -m eval.latency        # time per retrieval stage
 .venv/bin/uvicorn app.main:app --port 8000
 # the gateway refuses every request unless API_KEYS is set (see the next section)
 curl -s localhost:8000/ask -H 'content-type: application/json' -H "X-API-Key: $KEY" \
@@ -308,5 +389,5 @@ Configuration is environment variables; see `.env.example`. Never commit `.env`.
 |---|---|---|
 | M1 | retrieval slice and retrieval eval | built and tested |
 | M1.5 | answer-quality eval, judge validation, Langfuse tracing, then retrieval and prompt fixes | built and tested; fixes partly re-evaluated |
-| M2 | FastAPI gateway (SSE streaming, API-key auth, rate limit, cost per request), MCP server, LangGraph agent with refusal path | built and tested; agent vs single-shot measured on 10 questions, faithfulness judge step not yet run |
-| M3 | public chat page and analytics (built, above), Dockerfiles, GitHub Actions CI with a retrieval-eval gate, AWS deployment | page, Docker and CI built and tested (CI green on GitHub 2026-11-02); AWS deployment live since 2026-11-02, teardown script and real cost not yet verified |
+| M2 | FastAPI gateway (SSE streaming, API-key auth, rate limit, cost per request), MCP server, LangGraph agent with refusal path | built and tested; agent vs single-shot measured on 10 questions, faithfulness judged for 11 of 20 answers |
+| M3 | public chat page and analytics (built, above), Dockerfiles, GitHub Actions CI with a retrieval-eval gate, AWS deployment | page, Docker and CI built and tested (CI green on GitHub 2026-11-02); AWS deployment live since 2026-11-02, teardown script and real cost not yet verified; React page built and tested, not deployed |
