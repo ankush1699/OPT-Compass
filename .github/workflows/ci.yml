@@ -23,6 +23,27 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
 
+  frontend:
+    # The built page is committed (the server and the Docker image need no Node), so check it matches the source.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: The committed page is the one this source builds
+        run: |
+          git diff --stat -- ../rag-service/app/static
+          test -z "$(git status --porcelain -- ../rag-service/app/static)"
+
   retrieval-eval:
     # Fails the build if the default retrieval mode gets worse. Uses the committed corpus snapshot, so it needs no
     # network access to eCFR or the Federal Register and the numbers do not move when those sources change.
