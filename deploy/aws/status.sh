@@ -15,6 +15,9 @@ if [ -n "${INSTANCE_ID:-}" ]; then
     --query 'Reservations[0].Instances[0].[InstanceId,InstanceType,State.Name,PublicIpAddress]' --output text |
     awk '{printf "server   %s  %s  %s  %s\n", $1, $2, $3, $4}'
 fi
+if [ -n "${SPARE_INSTANCE_ID:-}" ]; then
+  say "second server  $SPARE_INSTANCE_ID (also billed; ./update.sh --finish deletes it)"
+fi
 if [ -n "${CLOUDFRONT_ID:-}" ]; then
   aws cloudfront get-distribution --id "$CLOUDFRONT_ID" --query 'Distribution.[Status,DomainName]' --output text |
     awk '{printf "cloudfront  %s (%s)\n", $2, $1}'

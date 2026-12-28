@@ -38,3 +38,5 @@ data/raw/
 
 # AWS deployment: resource ids and generated keys
 deploy/aws/.state/
+# visitor counts saved by update.sh
+deploy/aws/analytics-*.json
