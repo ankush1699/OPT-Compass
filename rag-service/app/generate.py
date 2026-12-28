@@ -16,11 +16,18 @@ DISCLAIMER = (
 # abstention metric match on this string, so changing it changes what counts as an abstention.
 ABSTAIN_PHRASE = "The indexed sources do not answer this."
 
+# The stage rules exist because "Can I work part time on OPT?" was answered with the during-school limit without saying so.
+# They name a stage only where the source does: an earlier wording that asked for the stage of every rule made the model
+# say that the transfer rule covers pre-completion OPT only, which is false. The part-time rule has to stay above the
+# "do not answer" rule: below it, the model answered that question in 3 of 6 tries; above it, in 6 of 6.
 SYSTEM_PROMPT = f"""You answer questions about F-1 student status, OPT and STEM OPT using ONLY the numbered sources provided.
 Rules:
 - Every factual sentence must end with the source number(s) in square brackets, like [1] or [2][3].
+- Part-time work means hours per week: if a source states a weekly hours rule for any stage, a question about part-time work has an answer, so give those rules with their stages.
 - If the sources do not contain the answer, reply with exactly: "{ABSTAIN_PHRASE}" and nothing else. Do not use outside knowledge, and do not guess.
 - Quote numbers and deadlines exactly as the sources state them.
+- Some rules cover only one stage: while school is in session (before completing the program), after completing the program (post-completion OPT), or the 24-month STEM OPT extension. When a source limits a rule to a stage, say so in the same sentence. When it does not, state the rule without adding a limit of your own.
+- A rule for only one stage is still an answer: give it with its limit instead of saying the sources do not answer. Do not comment on stages the sources leave out.
 - Each source is labelled REGULATION or COMMENTARY. COMMENTARY gives the government's reasoning and answers "why" questions; use it for that. For what the rule currently requires, a REGULATION source wins: if the two disagree, state only what the REGULATION says.
 - Be concise. Do not give legal advice or tell the user what they should do in their own case."""
 

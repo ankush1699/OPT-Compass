@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import threading
 
 import pytest
@@ -87,7 +88,8 @@ def test_bots_are_counted_separately(demo):
 
 
 def test_page_never_uses_inner_html():
-    assert "innerHTML" not in open("app/static/app.js").read()
+    # React escapes text by itself; this is the one way around it. (The built file contains the word: it is in React's own code.)
+    assert "dangerouslySetInnerHTML" not in _source() and "innerHTML" not in _source()
 
 
 # ---- /demo/ask ----
@@ -268,6 +270,13 @@ def _html():
     return open("app/static/index.html").read()
 
 
+def _source():
+    """The React source the page is built from (frontend/src)."""
+    files = sorted((Path(__file__).resolve().parents[2] / "frontend" / "src").glob("*.js*"))
+    assert files
+    return "\n".join(f.read_text() for f in files)
+
+
 def test_page_has_no_inline_script_style_or_event_handlers():
     import re
 
@@ -275,23 +284,30 @@ def test_page_has_no_inline_script_style_or_event_handlers():
     assert not re.search(r"<script(?![^>]*\bsrc=)", html), "inline <script>"
     assert "<style" not in html and not re.search(r"\sstyle=", html)
     assert not re.search(r"\son[a-z]+\s*=", html), "inline event handler"
+    assert not re.search(r"\sstyle=", _source()), "a style prop becomes an inline style"
+    for asset in re.findall(r'(?:src|href)="([^"]+)"', html):
+        assert asset.startswith("/static/"), asset
 
 
 def test_every_in_page_link_has_a_target():
     import re
 
-    html = _html()
+    html = _source()
     ids = set(re.findall(r'\bid="([^"]+)"', html))
-    for target in re.findall(r'href="#([^"]+)"', html):
+    menu = re.findall(r'\["([a-z]+)", "[^"]+"\]', html.split("const LINKS")[1].split("];")[0])
+    assert len(menu) == 6
+    for target in re.findall(r'href="#([^"]+)"', html) + menu:
         assert target in ids, target
 
 
 def test_external_links_are_https_and_do_not_leak_the_opener():
     import re
 
-    for tag in re.findall(r"<a [^>]*>", _html()):
+    tags = [t for t in re.findall(r"<a\s[^>]*>", _source()) if 'href="http' in t]
+    assert tags
+    for tag in tags:
         href = re.search(r'href="([^"]+)"', tag).group(1)
-        if href.startswith("http"):
+        if href:
             assert href.startswith("https://") and "noopener" in tag and "noreferrer" in tag, tag
 
 

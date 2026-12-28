@@ -1,0 +1,7 @@
+{"question": "Can I travel outside the US while on OPT?", "must_contain": ["unexpired ead issued for post-completion practical training"], "in_regulation": true, "origin": "live check 2026-12-08, was refused"}
+{"question": "Can I leave the country and come back on OPT?", "must_contain": ["unexpired ead issued for post-completion practical training"], "in_regulation": true, "origin": "rewording written by the assistant"}
+{"question": "Going home for 2 weeks while on OPT, can I return?", "must_contain": ["unexpired ead issued for post-completion practical training"], "in_regulation": true, "origin": "rewording written by the assistant"}
+{"question": "Can I work part time on OPT?", "must_contain": ["does not exceed 20 hours a week while school is in session"], "in_regulation": true, "origin": "live check 2026-12-08, answer did not say it is the during-school rule"}
+{"question": "If I just get 20hrs work on STEM OPT is that ok?", "must_contain": ["less than 20 hours per week"], "in_regulation": true, "origin": "rewording written by the assistant of a friend's question that was refused in the live check 2026-12-08"}
+{"question": "is 20hrs a week enough on stem opt", "must_contain": ["less than 20 hours per week"], "in_regulation": true, "origin": "rewording written by the assistant"}
+{"question": "how many days can i sit without a job on opt", "must_contain": ["90 days of unemployment"], "in_regulation": true, "origin": "rewording written by the assistant"}

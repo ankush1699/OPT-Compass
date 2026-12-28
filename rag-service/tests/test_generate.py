@@ -92,3 +92,8 @@ def test_prompt_labels_regulation_and_commentary_and_prefers_the_regulation():
     assert "[1] REGULATION (current law): 8 CFR 214.2(f)(10) Practical training" in text
     assert "[2] COMMENTARY (2016 preamble" in text
     assert "state only what the REGULATION says" in generate.SYSTEM_PROMPT
+
+
+def test_prompt_asks_for_the_stage_only_where_the_source_limits_the_rule():
+    assert "When a source limits a rule to a stage, say so in the same sentence." in generate.SYSTEM_PROMPT
+    assert "state the rule without adding a limit of your own" in generate.SYSTEM_PROMPT

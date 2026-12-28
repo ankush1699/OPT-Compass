@@ -7,8 +7,14 @@ Two strictness levels are reported:
   any      - the passage may come from any source (regulation or Federal Register commentary)
   primary  - questions flagged `in_regulation` must be answered by an eCFR chunk, the current law
 
-Usage: python -m eval.run_eval [--validate] [--heldout] [--min-hit6 0.90]   (--heldout: questions_heldout.jsonl, written after the
-retrieval settings were tuned on questions.jsonl and never used to tune anything)   (--validate checks every phrase exists in the corpus)
+Usage: python -m eval.run_eval [--validate] [--heldout | --user-found] [--misses] [--min-hit6 0.90]
+  --heldout     questions_heldout.jsonl, written after the retrieval settings were tuned on questions.jsonl and never used to tune anything
+  --user-found  questions_user_found.jsonl, see below
+  --validate    checks every phrase exists in the corpus
+
+The user-found questions were added after they failed in a live check, or are rewordings of those written by the assistant
+(each line's `origin` says which), and retrieval was then changed to fix them. A score on that set shows the fix worked on
+those questions. It does not estimate how often casually worded questions work.
 """
 import json
 import sys
@@ -19,12 +25,15 @@ from app.retrieve import search
 
 QUESTIONS = Path(__file__).with_name("questions.jsonl")
 HELDOUT = Path(__file__).with_name("questions_heldout.jsonl")
+USER_FOUND = Path(__file__).with_name("questions_user_found.jsonl")
 KS = (1, 3, 6)
 MODES = ("dense", "keyword", "hybrid", "rerank")
 
 
 def load() -> list[dict]:
-    path = HELDOUT if "--heldout" in sys.argv else QUESTIONS
+    if "--heldout" in sys.argv and "--user-found" in sys.argv:
+        sys.exit("Pick one of --heldout and --user-found.")
+    path = HELDOUT if "--heldout" in sys.argv else USER_FOUND if "--user-found" in sys.argv else QUESTIONS
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
