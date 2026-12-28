@@ -40,7 +40,11 @@ TOP_K = 6
 MODE = "rerank"
 
 
-def load_questions() -> list[dict]:
+def load_questions(user_found: bool = False) -> list[dict]:
+    """The 28 answerable and 8 unanswerable questions (q001...), or the user-found set (u001..., all answerable)."""
+    if user_found:
+        lines = (line for line in (HERE / "questions_user_found.jsonl").read_text().splitlines() if line.strip())
+        return [{**json.loads(line), "kind": "answerable", "id": f"u{n:03d}"} for n, line in enumerate(lines, start=1)]
     items = []
     for line in (HERE / "questions.jsonl").read_text().splitlines():
         if line.strip():
@@ -85,7 +89,7 @@ def estimate(conn) -> None:
         print(f"{model:<20}{g:>12.3f}{j:>10.3f}")
 
 
-def run(out: Path, resume: bool, only: set[str] | None = None, use_judge: bool = True) -> None:
+def run(out: Path, resume: bool, only: set[str] | None = None, use_judge: bool = True, user_found: bool = False) -> None:
     """`only` re-runs just those question ids; `use_judge=False` generates without judging (free-tier judge quota is
     small), which is enough to count abstentions but leaves no verdicts, so `report` refuses such a file."""
     settings = load_settings()
@@ -103,7 +107,7 @@ def run(out: Path, resume: bool, only: set[str] | None = None, use_judge: bool =
         done = {json.loads(line)["id"] for line in out.read_text().splitlines() if line.strip()}
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("a" if resume else "w") as f:
-        for q in load_questions():
+        for q in load_questions(user_found):
             if q["id"] in done or (only and q["id"] not in only):
                 continue
             hits = search(conn, q["question"], TOP_K, MODE)
@@ -223,6 +227,7 @@ def main() -> None:
     r.add_argument("--resume", action="store_true")
     r.add_argument("--only", help="comma-separated question ids, e.g. q008,q020,q025")
     r.add_argument("--no-judge", action="store_true", help="generate only; skips the judge (and its quota)")
+    r.add_argument("--user-found", action="store_true", help="run questions_user_found.jsonl instead (added after they failed; see eval/run_eval.py)")
     for name in ("report", "sample"):
         sub.add_parser(name).add_argument("path", type=Path)
     a = sub.add_parser("agreement")
@@ -241,7 +246,7 @@ def main() -> None:
     elif args.cmd == "validate":
         sys.exit(1 if validate_unanswerable(connect()) else 0)
     elif args.cmd == "run":
-        run(args.out, args.resume, set(args.only.split(",")) if args.only else None, not args.no_judge)
+        run(args.out, args.resume, set(args.only.split(",")) if args.only else None, not args.no_judge, args.user_found)
     elif args.cmd == "report":
         sys.exit(1 if gate(report(args.path)) else 0)
     elif args.cmd == "sample":
