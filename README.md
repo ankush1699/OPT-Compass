@@ -5,7 +5,7 @@ the current text of **8 CFR 214.2(f)** (eCFR API) and the **STEM OPT final rule,
 
 > General information from public regulations, not legal advice. Confirm anything important with your school's DSO or an immigration attorney.
 
-**Status: milestone 1.5 (answer-quality evaluation and tracing) plus a round of retrieval and prompt fixes.** Only `rag-service/` and `observability/` exist. Milestone 2 (gateway, MCP server, agent) is built; its evaluation is partial (below). CI and AWS deployment are milestone 3 and are not built.
+**Status: milestones 1 to 3 are built.** The app is in `rag-service/`, tracing in `observability/` and the deploy scripts in `deploy/aws/`; `frontend/`, `gateway/` and `ingestion/` are empty placeholders. Milestone 2 (gateway, MCP server, agent) has only a partial evaluation (below). Milestone 3: CI runs on every push, and the service has been live on AWS since 2026-11-02; the teardown script and the real cost are not yet verified, and it has never been load-tested.
 
 ## Feature status
 
@@ -23,7 +23,7 @@ the current text of **8 CFR 214.2(f)** (eCFR API) and the **STEM OPT final rule,
 | Langfuse tracing (self-hosted) | built and tested for retrieval and rerank spans; generation token and cost recording verified only against a fake model reply, not a live traced run |
 | MCP server (`search_regulations`, `get_section`, `ask`) | built and tested; run end to end over stdio with the official MCP client (transcript below); `search_regulations` and `ask` also used from Claude Code 2.1.316 (session notes in `rag-service/examples/`); not tried in Claude Desktop, `get_section` not exercised there |
 | LangGraph agent with step limit and refusal path | built and tested; one live run on 10 multi-part questions and 8 refusal probes (below); faithfulness of its answers not yet judged |
-| Public chat page (`/`), its own limited endpoint (`/demo/ask`) and own-site analytics (`/stats`) | built and tested (26 tests); used live on localhost on 2026-11-01 (3 real questions through Gemini, the Stats endpoint against the real database, error paths with mocked responses in the browser, a phone-width dark-mode view); not deployed, never load-tested |
+| Public chat page (`/`), its own limited endpoint (`/demo/ask`) and own-site analytics (`/stats`) | built and tested (26 tests); used live on localhost on 2026-11-01 (3 real questions through Gemini, the Stats endpoint against the real database, error paths with mocked responses in the browser, a phone-width dark-mode view); served by the AWS deployment since 2026-11-02, never load-tested |
 | Dockerfile and `docker compose` for the service + database | built and tested locally: image builds, a fresh volume restores the 550-chunk snapshot and serves the page, `/ask` and a real Gemini answer (2026-11-01, Docker 29.6, linux/arm64 only) |
 | GitHub Actions CI (unit tests, retrieval-eval gate, Docker build and health check) | built and tested: all three jobs passed on GitHub Actions on 2026-11-02 (run 41388757819, 1m46s). The first run failed in the Docker job (the container user had no home directory, so the model download was denied); fixed in commit 04b6c14 |
 | AWS deployment | deployed on 2026-11-02 with the AWS CLI scripts in `deploy/aws/` (one EC2 server running compose, behind CloudFront); health, page, streamed answer and firewall checked on the live URL; teardown script not yet run for real, cost not yet measured |
@@ -309,4 +309,4 @@ Configuration is environment variables; see `.env.example`. Never commit `.env`.
 | M1 | retrieval slice and retrieval eval | built and tested |
 | M1.5 | answer-quality eval, judge validation, Langfuse tracing, then retrieval and prompt fixes | built and tested; fixes partly re-evaluated |
 | M2 | FastAPI gateway (SSE streaming, API-key auth, rate limit, cost per request), MCP server, LangGraph agent with refusal path | built and tested; agent vs single-shot measured on 10 questions, faithfulness judge step not yet run |
-| M3 | public chat page and analytics (built, above), Dockerfiles, GitHub Actions CI with a retrieval-eval gate, AWS deployment | page, Docker and CI built and tested (CI green on GitHub 2026-11-02); AWS deployment planned |
+| M3 | public chat page and analytics (built, above), Dockerfiles, GitHub Actions CI with a retrieval-eval gate, AWS deployment | page, Docker and CI built and tested (CI green on GitHub 2026-11-02); AWS deployment live since 2026-11-02, teardown script and real cost not yet verified |
