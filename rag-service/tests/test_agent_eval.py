@@ -82,3 +82,14 @@ def test_judge_step_fills_verdicts_skips_abstentions_and_resumes(tmp_path, monke
     assert calls == [2]  # already judged, nothing repeated
     report = agent_eval.report(path)
     assert report["agent"]["faithfulness"] == 1.0 and report["agent"]["judged_answers"] == 1
+
+
+def test_an_answer_that_refuses_only_one_part_is_still_judged(tmp_path, monkeypatch):
+    monkeypatch.setenv("JUDGE_MODEL", "fake")
+    monkeypatch.setattr(agent_eval, "make_llm_judge", lambda usage: lambda q, claims, passages: [Verdict(True, True, "ok"), Verdict(False, False, "no")])
+    mixed = side("The limit is 90 days [1]. The indexed sources do not answer this.", FULL)
+    path = write(tmp_path, [record(single=mixed, agent=side("The indexed sources do not answer this.", FULL))])
+    agent_eval.judge_run(path)
+    saved = json.loads(path.read_text())
+    assert len(saved["single"]["verdicts"]) == 2 and "verdicts" not in saved["agent"]
+    assert agent_eval.report(path)["single"]["faithfulness"] == 0.5  # its claims count in the report too

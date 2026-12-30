@@ -26,7 +26,7 @@ from app.db import connect
 from app.generate import answer as generate_answer
 from app.llm import has_credentials
 from app.retrieve import search
-from eval.answer_metrics import aggregate, is_abstention, split_claims, ScoredAnswer, Claim, Verdict
+from eval.answer_metrics import ABSTAIN_PHRASE, aggregate, split_claims, ScoredAnswer, Claim, Verdict
 from eval.judge import JudgeUsage, make_llm_judge
 
 HERE = Path(__file__).parent
@@ -107,6 +107,11 @@ def run(out: Path, resume: bool) -> None:
             print(f"{item['id']} {item['kind']:<7} agent: {result.status}/{result.intent} {result.llm_calls} calls {result.steps} steps")
 
 
+def only_abstains(answer: str | None) -> bool:
+    """True when the whole answer is the refusal sentence. An answer that covers some parts and refuses one has claims to judge."""
+    return (answer or "").strip().rstrip(".").lower() == ABSTAIN_PHRASE.rstrip(".").lower()
+
+
 def judge_run(path: Path) -> None:
     """Fills in per-claim verdicts for both systems; skips what is already judged, so a quota stop can be resumed."""
     settings = load_settings()
@@ -119,7 +124,7 @@ def judge_run(path: Path) -> None:
             continue
         for system in ("single", "agent"):
             side = record[system]
-            if "verdicts" in side or not side["answer"] or is_abstention(side["answer"]):
+            if "verdicts" in side or not side["answer"] or only_abstains(side["answer"]):
                 continue
             claims = split_claims(side["answer"])
             side["claims"] = [asdict(c) for c in claims]
@@ -132,7 +137,7 @@ def judge_run(path: Path) -> None:
 def _scored(side: dict) -> ScoredAnswer:
     return ScoredAnswer(
         kind="answerable",
-        abstained=is_abstention(side["answer"]),
+        abstained=only_abstains(side["answer"]),
         claims=[Claim(**c) for c in side.get("claims", [])],
         verdicts=[Verdict(**v) for v in side.get("verdicts", [])],
         n_passages=len(side["passages"]),
